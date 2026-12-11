@@ -55,9 +55,27 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:password@localhost:5432/jobtracker
         run: |
-          pip install --upgrade pip
-          pip install -r requirements.txt
-          uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          elif [ -f backend/requirements.txt ]; then
+            pip install -r backend/requirements.txt
+          elif [ -f pyproject.toml ]; then
+            pip install .
+          else
+            pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic
+          fi
+
+          if [ -f app/main.py ]; then
+            APP_MODULE="app.main:app"
+          elif [ -f main.py ]; then
+            APP_MODULE="main:app"
+          else
+            echo "Could not locate main.py or app/main.py in jobtracker-backend"
+            exit 1
+          fi
+
+          uvicorn "$APP_MODULE" --host 127.0.0.1 --port 8000 &
           for i in {1..30}; do
             if curl -s http://127.0.0.1:8000/openapi.json > /dev/null; then
               echo "FastAPI is ready"
