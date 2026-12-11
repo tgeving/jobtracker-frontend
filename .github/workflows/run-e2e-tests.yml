@@ -95,7 +95,12 @@ jobs:
       - name: Install Frontend Dependencies & Start Vite
         working-directory: jobtracker-frontend
         run: |
-          npm ci
+          if [ -f package-lock.json ]; then
+            npm ci || npm install
+          else
+            npm install
+          fi
+
           npm run dev -- --host 127.0.0.1 --port 5173 &
           for i in {1..30}; do
             if curl -s http://127.0.0.1:5173 > /dev/null; then
@@ -110,7 +115,12 @@ jobs:
         env:
           UI_BASE: http://127.0.0.1:5173/
         run: |
-          npm ci
+          if [ -f package-lock.json ]; then
+            npm ci || npm install
+          else
+            npm install
+          fi
+
           npx playwright install --with-deps chromium
           npx playwright test --project=chromium
 
