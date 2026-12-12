@@ -78,9 +78,9 @@ jobs:
           APP_MODULE="${APP_MODULE//\//.}:app"
           echo "Starting Uvicorn with $APP_MODULE"
 
-          uvicorn "$APP_MODULE" --host 127.0.0.1 --port 8000 &
+          uvicorn "$APP_MODULE" --host 0.0.0.0 --port 8000 &
           for i in {1..30}; do
-            if curl -s http://127.0.0.1:8000/openapi.json > /dev/null; then
+            if curl -s http://localhost:8000/openapi.json > /dev/null; then
               echo "FastAPI is ready"
               break
             fi
@@ -94,6 +94,9 @@ jobs:
 
       - name: Install Frontend Dependencies & Start Vite
         working-directory: jobtracker-frontend
+        env:
+          VITE_API_URL: http://localhost:8000
+          VITE_API_BASE_URL: http://localhost:8000
         run: |
           if [ -f package-lock.json ]; then
             npm ci || npm install
@@ -101,9 +104,9 @@ jobs:
             npm install
           fi
 
-          npm run dev -- --host 127.0.0.1 --port 5173 &
+          npm run dev -- --host 0.0.0.0 --port 5173 &
           for i in {1..30}; do
-            if curl -s http://127.0.0.1:5173 > /dev/null; then
+            if curl -s http://localhost:5173 > /dev/null; then
               echo "Vite frontend is ready"
               break
             fi
@@ -113,7 +116,7 @@ jobs:
       - name: Install Playwright & Run E2E Suite
         working-directory: jobtracker-qa-automation
         env:
-          UI_BASE: http://127.0.0.1:5173/
+          UI_BASE: http://localhost:5173/
         run: |
           if [ -f package-lock.json ]; then
             npm ci || npm install
