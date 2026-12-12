@@ -50,10 +50,15 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install Backend Dependencies & Start FastAPI
+      - name: Install Backend Dependencies, Init DB & Start FastAPI
         working-directory: jobtracker-backend
         env:
           DATABASE_URL: postgresql://postgres:password@localhost:5432/jobtracker
+          DB_HOST: localhost
+          DB_PORT: '5432'
+          DB_USER: postgres
+          DB_PASSWORD: password
+          DB_NAME: jobtracker
         run: |
           python -m pip install --upgrade pip
           REQ_FILE=$(find . -maxdepth 3 -name "requirements.txt" | head -n 1)
@@ -64,6 +69,22 @@ jobs:
           else
             pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic python-dotenv requests httpx
           fi
+
+          python - <<'EOF'
+          import glob
+          import os
+          import psycopg2
+
+          conn = psycopg2.connect(os.environ["DATABASE_URL"])
+          sql_files = sorted(glob.glob("**/*.sql", recursive=True))
+          with conn:
+              with conn.cursor() as cur:
+                  for path in sql_files:
+                      print(f"Applying {path}")
+                      with open(path, "r", encoding="utf-8") as f:
+                          cur.execute(f.read())
+          conn.close()
+          EOF
 
           ENTRY_FILE=$(grep -rl --include="*.py" "FastAPI(" . | head -n 1 | sed 's|^\./||')
           if [ -z "$ENTRY_FILE" ]; then
