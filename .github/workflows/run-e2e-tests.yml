@@ -62,7 +62,7 @@ jobs:
           elif [ -f pyproject.toml ]; then
             pip install .
           else
-            pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic
+            pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic python-dotenv requests httpx
           fi
 
           ENTRY_FILE=$(grep -rl --include="*.py" "FastAPI(" . | head -n 1 | sed 's|^\./||')
