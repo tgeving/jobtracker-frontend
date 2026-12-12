@@ -55,7 +55,7 @@ Once running, open **`http://localhost:5173`** in your browser.
 
 ## QA & Test Automation Integration
 
-End-to-end Playwright test suites and UI diff analysis live in the companion repository **[`tgeving/jobtracker-qa-automation`](https://github.com/tgeving/jobtracker-qa-automation)**.
+End-to-end Playwright test suites and UI diff analysis live in the companion repository **[`tgeving/qa-automation`](https://github.com/tgeving/qa-automation)**.
 
 - **FE Dev Agent:** Inspects React/TypeScript diffs in this repository to generate UI Acceptance Criteria for buckets, search, pagination, and modals.
 - **Playwright E2E Suites:** Execute user-facing workflows against `http://localhost:5173` using role-based and accessible locators.
