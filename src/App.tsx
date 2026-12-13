@@ -8,6 +8,7 @@ import { PaginationBar } from './components/PaginationBar';
 
 const API_BASE = 'http://localhost:8000';
 
+//A test comment
 export default function App() {
   const [jobData, setJobData] = useState<{ total: number; items: any[] }>({ total: 0, items: [] });
   const [allJobsCache, setAllJobsCache] = useState<any[]>([]);
