@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import './App.css';
 import { JobBuckets } from './constants/buckets';
 import { JobMetricsChart } from './components/jobMetricsChart';
 import { AddEditJobModal } from './components/AddEditJobModal';
@@ -231,7 +232,6 @@ export default function App() {
       });
 
       if (!bulkRes.ok) {
-        // Fallback to single-move endpoint if /api/jobs/bulk-move isn't added yet
         const results = await Promise.all(
           payloads.map((body) =>
             fetch(`${API_BASE}/api/jobs/move`, {
@@ -278,7 +278,6 @@ export default function App() {
     const numericIds = selectedJobIds.map((id) => Number(id));
 
     try {
-      // Send table name in the URL path to completely avoid JSON model validation mismatches
       const res = await fetch(`${API_BASE}/api/jobs/${table}/bulk-delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -388,7 +387,10 @@ export default function App() {
   return (
     <div className="container">
       <h1>JobFinder - Application Tracker</h1>
-      <JobMetricsChart data={metricsData} />
+
+      <div className="chart-section">
+        <JobMetricsChart data={metricsData} />
+      </div>
 
       <div
         className="toolbar"
@@ -588,7 +590,6 @@ export default function App() {
         onRun={handleRunScraper}
       />
 
-      {/* Bulk Delete Confirmation Modal */}
       {showBulkDeleteModal && (
         <div
           className="modal-backdrop"
@@ -698,151 +699,155 @@ export default function App() {
             }}
           />
 
-          <table className="job-table">
-            <thead>
-              <tr>
-                <th style={{ width: '40px', textAlign: 'center' }}>
-                  <input
-                    type="checkbox"
-                    onChange={handleSelectAllToggle}
-                    checked={
-                      currentTableItems.length > 0 &&
-                      currentTableItems.every((j) => selectedJobIds.includes(j.id))
-                    }
-                  />
-                </th>
-                <th style={{ width: '50px', textAlign: 'center' }}>#</th>
-                <th>Unemployment</th>
-                <th>Bucket</th>
-                <th>Company</th>
-                <th>Position</th>
-                <th>Date Applied</th>
-                <th>WFH</th>
-                <th>Link</th>
-                <th>Notes</th>
-                <th>Interviews</th>
-                <th>Move to</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {currentTableItems.map((job, index) => (
-                <tr key={job.id || index}>
-                  <td style={{ textAlign: 'center' }}>
+          <div className="table-card">
+            <table className="job-table">
+              <thead>
+                <tr>
+                  <th style={{ width: '40px', textAlign: 'center' }}>
                     <input
                       type="checkbox"
-                      checked={selectedJobIds.includes(job.id)}
-                      onChange={() => handleSelectJobToggle(job.id)}
+                      onChange={handleSelectAllToggle}
+                      checked={
+                        currentTableItems.length > 0 &&
+                        currentTableItems.every((j) => selectedJobIds.includes(j.id))
+                      }
                     />
-                  </td>
-                  <td style={{ textAlign: 'center', color: '#64748b', fontWeight: 500 }}>
-                    {startIndex + index + 1}
-                  </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Unemployment for ${job.company}`}
-                      checked={Boolean(job.unemployment)}
-                      onChange={(e) => handleToggleUnemployment(job, e.target.checked)}
-                    />
-                  </td>
-                  <td>{formatBucketName(job.table_name || selectedBucket)}</td>
-                  <td>{job.company}</td>
-                  <td>{job.position}</td>
-                  <td>{job.date_applied}</td>
-                  <td>{job.wfh}</td>
-                  <td>
-                    {job.job_link ? (
-                      <a
-                        href={job.job_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ color: '#2563eb', textDecoration: 'underline' }}
-                      >
-                        View Link
-                      </a>
-                    ) : (
-                      <span style={{ color: '#94a3b8' }}>N/A</span>
-                    )}
-                  </td>
-                  <td>{job.notes}</td>
-                  <td>{job.no_of_interviews}</td>
-                  <td>
-                    <select
-                      defaultValue=""
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          handleMoveJob(job, e.target.value);
-                          e.target.value = '';
-                        }
-                      }}
-                    >
-                      <option value="" disabled>
-                        Move to...
-                      </option>
-                      {Object.entries(JobBuckets)
-                        .filter(([_, k]) => k !== 'all')
-                        .map(([l, k]) => (
-                          <option key={k} value={k}>
-                            {l.replace(/([A-Z])/g, ' $1').trim()}
-                          </option>
-                        ))}
-                    </select>
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsEditing(true);
-                          setEditingJobId(job.id);
-                          setEditingJobTable(job.table_name || selectedBucket);
-                          setJobForm({
-                            company: job.company || '',
-                            position: job.position || '',
-                            date_applied: job.date_applied?.trim()
-                              ? job.date_applied
-                              : getTodayDateString(),
-                            wfh: job.wfh || '',
-                            notes: job.notes || '',
-                            job_link: job.job_link || '',
-                            unemployment: Boolean(job.unemployment),
-                          });
-                          setShowJobModal(true);
-                        }}
-                        style={{
-                          background: '#f59e0b',
-                          color: '#fff',
-                          border: 'none',
-                          padding: '4px 8px',
-                          borderRadius: '4px',
-                          cursor: 'pointer',
-                          fontSize: '12px',
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setJobToDelete(job)}
-                        style={{
-                          background: '#ef4444',
-                          color: '#fff',
-                          border: 'none',
-                          padding: '4px 8px',
-                          borderRadius: '4px',
-                          cursor: 'pointer',
-                          fontSize: '12px',
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
+                  </th>
+                  <th style={{ width: '50px', textAlign: 'center' }}>#</th>
+                  <th>Unemployment</th>
+                  <th>Bucket</th>
+                  <th>Company</th>
+                  <th>Position</th>
+                  <th>Date Applied</th>
+                  <th>WFH</th>
+                  <th>Link</th>
+                  <th>Notes</th>
+                  <th>Interviews</th>
+                  <th>Move to</th>
+                  <th>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {currentTableItems.map((job, index) => (
+                  <tr key={job.id || index}>
+                    <td style={{ textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={selectedJobIds.includes(job.id)}
+                        onChange={() => handleSelectJobToggle(job.id)}
+                      />
+                    </td>
+                    <td style={{ textAlign: 'center', color: '#64748b', fontWeight: 500 }}>
+                      {startIndex + index + 1}
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Unemployment for ${job.company}`}
+                        checked={Boolean(job.unemployment)}
+                        onChange={(e) => handleToggleUnemployment(job, e.target.checked)}
+                      />
+                    </td>
+                    <td>{formatBucketName(job.table_name || selectedBucket)}</td>
+                    <td>{job.company}</td>
+                    <td>{job.position}</td>
+                    <td>{job.date_applied}</td>
+                    <td>{job.wfh}</td>
+                    <td>
+                      {job.job_link ? (
+                        <a
+                          href={job.job_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: '#2563eb', textDecoration: 'underline' }}
+                        >
+                          View Link
+                        </a>
+                      ) : (
+                        <span style={{ color: '#94a3b8' }}>N/A</span>
+                      )}
+                    </td>
+                    <td className="notes-cell" title={job.notes || ''}>
+                      {job.notes}
+                    </td>
+                    <td>{job.no_of_interviews}</td>
+                    <td>
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleMoveJob(job, e.target.value);
+                            e.target.value = '';
+                          }
+                        }}
+                      >
+                        <option value="" disabled>
+                          Move to...
+                        </option>
+                        {Object.entries(JobBuckets)
+                          .filter(([_, k]) => k !== 'all')
+                          .map(([l, k]) => (
+                            <option key={k} value={k}>
+                              {l.replace(/([A-Z])/g, ' $1').trim()}
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsEditing(true);
+                            setEditingJobId(job.id);
+                            setEditingJobTable(job.table_name || selectedBucket);
+                            setJobForm({
+                              company: job.company || '',
+                              position: job.position || '',
+                              date_applied: job.date_applied?.trim()
+                                ? job.date_applied
+                                : getTodayDateString(),
+                              wfh: job.wfh || '',
+                              notes: job.notes || '',
+                              job_link: job.job_link || '',
+                              unemployment: Boolean(job.unemployment),
+                            });
+                            setShowJobModal(true);
+                          }}
+                          style={{
+                            background: '#f59e0b',
+                            color: '#fff',
+                            border: 'none',
+                            padding: '4px 8px',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setJobToDelete(job)}
+                          style={{
+                            background: '#ef4444',
+                            color: '#fff',
+                            border: 'none',
+                            padding: '4px 8px',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           <div style={{ paddingBottom: '40px' }}>
             <PaginationBar
