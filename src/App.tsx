@@ -20,7 +20,10 @@ function formatBucketName(bucketKey?: string | null): string {
   if (!bucketKey || bucketKey === 'all') {
     return BUCKET_KEY_TO_LABEL[JobBuckets.NewJobs] || 'New Jobs';
   }
-  return BUCKET_KEY_TO_LABEL[bucketKey] || bucketKey.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  return (
+    BUCKET_KEY_TO_LABEL[bucketKey] ||
+    bucketKey.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  );
 }
 
 function getTodayDateString(): string {
@@ -32,11 +35,14 @@ function getTodayDateString(): string {
 }
 
 export default function App() {
-  const [jobData, setJobData] = useState<{ total: number; items: any[] }>({ total: 0, items: [] });
+  const [jobData, setJobData] = useState<{ total: number; items: any[] }>({
+    total: 0,
+    items: [],
+  });
   const [allJobsCache, setAllJobsCache] = useState<any[]>([]);
-  
+
   const [selectedBucket, setSelectedBucket] = useState<string>(JobBuckets.NewJobs);
-  
+
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSearchTerm, setActiveSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
@@ -57,7 +63,15 @@ export default function App() {
   const [isEditing, setIsEditing] = useState(false);
   const [editingJobId, setEditingJobId] = useState<any>(null);
   const [editingJobTable, setEditingJobTable] = useState<string>('');
-  const [jobForm, setJobForm] = useState({ company: '', position: '', date_applied: '', wfh: '', notes: '', job_link: '' });
+  const [jobForm, setJobForm] = useState({
+    company: '',
+    position: '',
+    date_applied: '',
+    wfh: '',
+    notes: '',
+    job_link: '',
+    unemployment: false,
+  });
 
   const [scraperPlatform, setScraperPlatform] = useState('linkedin');
 
@@ -69,14 +83,22 @@ export default function App() {
 
   const datasetToCount = allJobsCache.length > 0 ? allJobsCache : jobData.items;
   const metricsData = {
-    newJobs: datasetToCount.filter(j => j.table_name === JobBuckets.NewJobs || !j.table_name).length,
-    applied: datasetToCount.filter(j => j.table_name === JobBuckets.Applied).length,
-    waiting: datasetToCount.filter(j => j.table_name === JobBuckets.WaitingToHearBack).length,
-    pending: datasetToCount.filter(j => j.table_name === JobBuckets.Pending).length,
-    unresponsive: datasetToCount.filter(j => j.table_name === JobBuckets.Unresponsive).length,
-    declined: datasetToCount.filter(j => j.table_name === JobBuckets.Declined).length,
-    withdrew: datasetToCount.filter(j => j.table_name === JobBuckets.Withdrew).length,
-    disappointed: datasetToCount.filter(j => j.table_name === JobBuckets.Disappointed).length,
+    newJobs: datasetToCount.filter(
+      (j) => j.table_name === JobBuckets.NewJobs || !j.table_name
+    ).length,
+    applied: datasetToCount.filter((j) => j.table_name === JobBuckets.Applied).length,
+    waiting: datasetToCount.filter(
+      (j) => j.table_name === JobBuckets.WaitingToHearBack
+    ).length,
+    pending: datasetToCount.filter((j) => j.table_name === JobBuckets.Pending).length,
+    unresponsive: datasetToCount.filter(
+      (j) => j.table_name === JobBuckets.Unresponsive
+    ).length,
+    declined: datasetToCount.filter((j) => j.table_name === JobBuckets.Declined).length,
+    withdrew: datasetToCount.filter((j) => j.table_name === JobBuckets.Withdrew).length,
+    disappointed: datasetToCount.filter(
+      (j) => j.table_name === JobBuckets.Disappointed
+    ).length,
   };
 
   const fetchJobs = (bucketKey: string) => {
@@ -84,45 +106,87 @@ export default function App() {
     setCurrentPage(1);
     setSelectedJobIds([]);
     setTargetBulkBucket('');
-    const endpoint = bucketKey === 'all' ? `${API_BASE}/api/jobs/all` : `${API_BASE}/api/jobs/${bucketKey}`;
+    const endpoint =
+      bucketKey === 'all'
+        ? `${API_BASE}/api/jobs/all`
+        : `${API_BASE}/api/jobs/${bucketKey}`;
 
     fetch(endpoint)
-      .then(res => res.json())
-      .then(data => {
+      .then((res) => res.json())
+      .then((data) => {
         const items = Array.isArray(data?.items) ? data.items : [];
         const total = typeof data?.total === 'number' ? data.total : items.length;
         setJobData({ total, items });
         setLoading(false);
       })
-      .catch(err => {
+      .catch((err) => {
         console.error(err);
         setJobData({ total: 0, items: [] });
         setLoading(false);
       });
 
     fetch(`${API_BASE}/api/jobs/all`)
-      .then(res => res.json())
-      .then(data => {
+      .then((res) => res.json())
+      .then((data) => {
         if (Array.isArray(data?.items)) {
           setAllJobsCache(data.items);
         }
       })
-      .catch(err => console.error(err));
+      .catch((err) => console.error(err));
   };
 
-  useEffect(() => { fetchJobs(selectedBucket); }, [selectedBucket]);
+  useEffect(() => {
+    fetchJobs(selectedBucket);
+  }, [selectedBucket]);
+
+  const handleToggleUnemployment = async (job: any, nextChecked: boolean) => {
+    const table =
+      job.table_name ||
+      ((selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket);
+
+    try {
+      const res = await fetch(`${API_BASE}/api/jobs/${table}/${job.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company: job.company || '',
+          position: job.position || '',
+          date_applied: job.date_applied ?? null,
+          wfh: job.wfh ?? null,
+          notes: job.notes ?? null,
+          job_link: job.job_link ?? null,
+          unemployment: nextChecked,
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to update unemployment status');
+      fetchJobs(selectedBucket);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const handleMoveJob = async (job: any, targetTable: string) => {
     try {
-      const sourceTable = job.table_name || ((selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket);
+      const sourceTable =
+        job.table_name ||
+        ((selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket);
       const res = await fetch(`${API_BASE}/api/jobs/move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source_table: sourceTable, target_table: targetTable, company: job.company || '', position: job.position || '', row_id: String(job.id) })
+        body: JSON.stringify({
+          source_table: sourceTable,
+          target_table: targetTable,
+          company: job.company || '',
+          position: job.position || '',
+          row_id: String(job.id),
+          unemployment: Boolean(job.unemployment),
+        }),
       });
       if (!res.ok) throw new Error('Failed to move job');
       fetchJobs(selectedBucket);
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleBulkMove = async (targetTable: string) => {
@@ -136,7 +200,8 @@ export default function App() {
       }
     });
 
-    const fallbackSource = (selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket;
+    const fallbackSource =
+      (selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket;
     const payloads = selectedJobIds.map((id) => {
       const job = lookup.get(String(id));
       return {
@@ -145,6 +210,7 @@ export default function App() {
         company: job?.company || '',
         position: job?.position || '',
         row_id: String(id),
+        unemployment: Boolean(job?.unemployment),
       };
     });
 
@@ -159,6 +225,7 @@ export default function App() {
             source_table: p.source_table,
             company: p.company,
             position: p.position,
+            unemployment: p.unemployment,
           })),
         }),
       });
@@ -191,29 +258,35 @@ export default function App() {
 
   const confirmDeleteJob = async () => {
     if (!jobToDelete) return;
-    const table = jobToDelete.table_name || ((selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket);
+    const table =
+      jobToDelete.table_name ||
+      ((selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket);
     try {
-      const res = await fetch(`${API_BASE}/api/jobs/${table}/${jobToDelete.id}`, { method: 'DELETE' });
+      const res = await fetch(`${API_BASE}/api/jobs/${table}/${jobToDelete.id}`, {
+        method: 'DELETE',
+      });
       if (!res.ok) throw new Error('Failed to delete job');
       setJobToDelete(null);
       fetchJobs(selectedBucket);
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleBulkDelete = async () => {
     const table = selectedBucket === 'all' ? 'new_jobs_found' : selectedBucket;
-    const numericIds = selectedJobIds.map(id => Number(id));
+    const numericIds = selectedJobIds.map((id) => Number(id));
 
     try {
       // Send table name in the URL path to completely avoid JSON model validation mismatches
       const res = await fetch(`${API_BASE}/api/jobs/${table}/bulk-delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          ids: numericIds 
+        body: JSON.stringify({
+          ids: numericIds,
         }),
       });
-      
+
       if (!res.ok) {
         const errData = await res.json();
         console.error('Bulk delete error:', errData);
@@ -230,7 +303,7 @@ export default function App() {
 
   const handleSelectAllToggle = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
-      const allIds = currentTableItems.map(j => j.id);
+      const allIds = currentTableItems.map((j) => j.id);
       setSelectedJobIds(allIds);
     } else {
       setSelectedJobIds([]);
@@ -238,8 +311,8 @@ export default function App() {
   };
 
   const handleSelectJobToggle = (id: number) => {
-    setSelectedJobIds(prev => 
-      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    setSelectedJobIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
 
@@ -247,14 +320,17 @@ export default function App() {
     e.preventDefault();
     try {
       if (isEditing) {
-        const table = editingJobTable || ((selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket);
+        const table =
+          editingJobTable ||
+          ((selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket);
         await fetch(`${API_BASE}/api/jobs/${table}/${editingJobId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(jobForm),
         });
       } else {
-        const targetTable = (selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket;
+        const targetTable =
+          (selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket;
         await fetch(`${API_BASE}/api/jobs/${targetTable}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -263,7 +339,9 @@ export default function App() {
       }
       setShowJobModal(false);
       fetchJobs(selectedBucket);
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleRunScraper = async (e: React.FormEvent) => {
@@ -273,21 +351,35 @@ export default function App() {
       const res = await fetch(`${API_BASE}/api/scraper/run`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ platform: scraperPlatform, target: scraperTarget, headless: scraperHeadless }),
+        body: JSON.stringify({
+          platform: scraperPlatform,
+          target: scraperTarget,
+          headless: scraperHeadless,
+        }),
       });
       if (!res.ok) throw new Error('Scraper failed');
       setShowScraperModal(false);
       setScraperTarget('QA SDET Test Automation Remote');
       fetchJobs(selectedBucket);
-    } catch (err) { console.error(err); } finally { setScraping(false); }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setScraping(false);
+    }
   };
 
   const sourceDataset = activeSearchTerm ? allJobsCache : jobData.items;
-  const filteredItems = sourceDataset.filter(job => {
-    const q = activeSearchTerm.toLowerCase();
-    if (!q) return true;
-    return (job.company || '').toLowerCase().includes(q) || (job.position || '').toLowerCase().includes(q) || (job.notes || '').toLowerCase().includes(q);
-  }).sort((a, b) => b.id - a.id);
+  const filteredItems = sourceDataset
+    .filter((job) => {
+      const q = activeSearchTerm.toLowerCase();
+      if (!q) return true;
+      return (
+        (job.company || '').toLowerCase().includes(q) ||
+        (job.position || '').toLowerCase().includes(q) ||
+        (job.notes || '').toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => b.id - a.id);
 
   const totalPages = Math.ceil(filteredItems.length / itemsPerPage) || 1;
   const startIndex = (currentPage - 1) * itemsPerPage;
@@ -298,7 +390,16 @@ export default function App() {
       <h1>JobFinder - Application Tracker</h1>
       <JobMetricsChart data={metricsData} />
 
-      <div className="toolbar" style={{ marginBottom: '20px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div
+        className="toolbar"
+        style={{
+          marginBottom: '20px',
+          display: 'flex',
+          gap: '12px',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+        }}
+      >
         <button
           type="button"
           onClick={() => {
@@ -310,10 +411,19 @@ export default function App() {
               wfh: '',
               notes: '',
               job_link: '',
+              unemployment: false,
             });
             setShowJobModal(true);
           }}
-          style={{ background: '#10b981', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '6px', cursor: 'pointer', fontWeight: 500 }}
+          style={{
+            background: '#10b981',
+            color: '#fff',
+            border: 'none',
+            padding: '10px 18px',
+            borderRadius: '6px',
+            cursor: 'pointer',
+            fontWeight: 500,
+          }}
         >
           Add New Job
         </button>
@@ -342,7 +452,9 @@ export default function App() {
               }}
             >
               <option value="">
-                {bulkMoving ? 'Moving selected...' : `Move Selected (${selectedJobIds.length}) to...`}
+                {bulkMoving
+                  ? 'Moving selected...'
+                  : `Move Selected (${selectedJobIds.length}) to...`}
               </option>
               {Object.entries(JobBuckets)
                 .filter(([_, k]) => k !== 'all')
@@ -356,7 +468,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowBulkDeleteModal(true)}
-              style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '6px', cursor: 'pointer', fontWeight: 500 }}
+              style={{
+                background: '#ef4444',
+                color: '#fff',
+                border: 'none',
+                padding: '10px 18px',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontWeight: 500,
+              }}
             >
               Delete Selected ({selectedJobIds.length})
             </button>
@@ -364,29 +484,177 @@ export default function App() {
         )}
 
         <div style={{ display: 'flex', gap: '6px' }}>
-          <input type="text" placeholder="Search all buckets" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { setActiveSearchTerm(searchQuery); setCurrentPage(1); } }} style={{ padding: '9px 14px', borderRadius: '6px', border: '1px solid #cbd5e1', width: '300px', fontSize: '14px' }} />
-          <button type="button" onClick={() => { setActiveSearchTerm(searchQuery); setCurrentPage(1); }} style={{ background: '#475569', color: '#fff', border: 'none', padding: '9px 14px', borderRadius: '6px', cursor: 'pointer', fontWeight: 500 }}>Search</button>
-          {activeSearchTerm && <button type="button" onClick={() => { setSearchQuery(''); setActiveSearchTerm(''); setCurrentPage(1); }} style={{ background: '#e2e8f0', color: '#334155', border: 'none', padding: '9px 10px', borderRadius: '6px', cursor: 'pointer', fontSize: '12px' }}>Clear</button>}
+          <input
+            type="text"
+            placeholder="Search all buckets"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setActiveSearchTerm(searchQuery);
+                setCurrentPage(1);
+              }
+            }}
+            style={{
+              padding: '9px 14px',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              width: '300px',
+              fontSize: '14px',
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSearchTerm(searchQuery);
+              setCurrentPage(1);
+            }}
+            style={{
+              background: '#475569',
+              color: '#fff',
+              border: 'none',
+              padding: '9px 14px',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              fontWeight: 500,
+            }}
+          >
+            Search
+          </button>
+          {activeSearchTerm && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setActiveSearchTerm('');
+                setCurrentPage(1);
+              }}
+              style={{
+                background: '#e2e8f0',
+                color: '#334155',
+                border: 'none',
+                padding: '9px 10px',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontSize: '12px',
+              }}
+            >
+              Clear
+            </button>
+          )}
         </div>
 
-        <button type="button" onClick={() => setShowScraperModal(true)} style={{ background: '#2563eb', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '6px', cursor: 'pointer', fontWeight: 500, marginLeft: 'auto' }}>
+        <button
+          type="button"
+          onClick={() => setShowScraperModal(true)}
+          style={{
+            background: '#2563eb',
+            color: '#fff',
+            border: 'none',
+            padding: '10px 18px',
+            borderRadius: '6px',
+            cursor: 'pointer',
+            fontWeight: 500,
+            marginLeft: 'auto',
+          }}
+        >
           Run Scraper
         </button>
       </div>
 
-      <AddEditJobModal isOpen={showJobModal} isEditing={isEditing} jobForm={jobForm} setJobForm={setJobForm} onClose={() => setShowJobModal(false)} onSave={handleSaveJob} />
-      <ConfirmDeleteModal jobToDelete={jobToDelete} onClose={() => setJobToDelete(null)} onConfirm={confirmDeleteJob} />
-      <RunScraperModal isOpen={showScraperModal} scraperPlatform={scraperPlatform} setScraperPlatform={setScraperPlatform} scraperTarget={scraperTarget} setScraperTarget={setScraperTarget} scraperHeadless={scraperHeadless} setScraperHeadless={setScraperHeadless} scraping={scraping} onClose={() => setShowScraperModal(false)} onRun={handleRunScraper} />
+      <AddEditJobModal
+        isOpen={showJobModal}
+        isEditing={isEditing}
+        jobForm={jobForm}
+        setJobForm={setJobForm}
+        onClose={() => setShowJobModal(false)}
+        onSave={handleSaveJob}
+      />
+      <ConfirmDeleteModal
+        jobToDelete={jobToDelete}
+        onClose={() => setJobToDelete(null)}
+        onConfirm={confirmDeleteJob}
+      />
+      <RunScraperModal
+        isOpen={showScraperModal}
+        scraperPlatform={scraperPlatform}
+        setScraperPlatform={setScraperPlatform}
+        scraperTarget={scraperTarget}
+        setScraperTarget={setScraperTarget}
+        scraperHeadless={scraperHeadless}
+        setScraperHeadless={setScraperHeadless}
+        scraping={scraping}
+        onClose={() => setShowScraperModal(false)}
+        onRun={handleRunScraper}
+      />
 
       {/* Bulk Delete Confirmation Modal */}
       {showBulkDeleteModal && (
-        <div className="modal-backdrop" style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div className="modal-content" style={{ background: '#fff', padding: '24px', borderRadius: '8px', width: '400px', textAlign: 'center' }}>
+        <div
+          className="modal-backdrop"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: '100%',
+            background: 'rgba(0,0,0,0.5)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            className="modal-content"
+            style={{
+              background: '#fff',
+              padding: '24px',
+              borderRadius: '8px',
+              width: '400px',
+              textAlign: 'center',
+            }}
+          >
             <h3>Confirm Bulk Delete</h3>
-            <p>Are you sure you want to delete {selectedJobIds.length} selected job(s)? This action cannot be undone.</p>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', marginTop: '20px' }}>
-              <button type="button" onClick={() => setShowBulkDeleteModal(false)} style={{ background: '#cbd5e1', border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer' }}>Cancel</button>
-              <button type="button" onClick={handleBulkDelete} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer' }}>Delete All Selected</button>
+            <p>
+              Are you sure you want to delete {selectedJobIds.length} selected job(s)?
+              This action cannot be undone.
+            </p>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                gap: '12px',
+                marginTop: '20px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setShowBulkDeleteModal(false)}
+                style={{
+                  background: '#cbd5e1',
+                  border: 'none',
+                  padding: '8px 16px',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                style={{
+                  background: '#ef4444',
+                  color: '#fff',
+                  border: 'none',
+                  padding: '8px 16px',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                }}
+              >
+                Delete All Selected
+              </button>
             </div>
           </div>
         </div>
@@ -394,40 +662,57 @@ export default function App() {
 
       <div className="tabs">
         {Object.entries(JobBuckets).map(([label, tableKey]) => (
-          <button 
-            key={tableKey} 
-            type="button" 
-            className={selectedBucket === tableKey ? 'active' : ''} 
-            onClick={() => { setSelectedBucket(tableKey); setActiveSearchTerm(''); setSearchQuery(''); }}
+          <button
+            key={tableKey}
+            type="button"
+            className={selectedBucket === tableKey ? 'active' : ''}
+            onClick={() => {
+              setSelectedBucket(tableKey);
+              setActiveSearchTerm('');
+              setSearchQuery('');
+            }}
           >
             {label.replace(/([A-Z])/g, ' $1').trim()}
           </button>
         ))}
       </div>
 
-      <p className="counter">Showing entries {filteredItems.length > 0 ? startIndex + 1 : 0} - {Math.min(startIndex + itemsPerPage, filteredItems.length)} of {filteredItems.length} matching entries (Total: {jobData.total})</p>
+      <p className="counter">
+        Showing entries {filteredItems.length > 0 ? startIndex + 1 : 0} -{' '}
+        {Math.min(startIndex + itemsPerPage, filteredItems.length)} of{' '}
+        {filteredItems.length} matching entries (Total: {jobData.total})
+      </p>
 
-      {loading ? <p>Loading database records...</p> : (
+      {loading ? (
+        <p>Loading database records...</p>
+      ) : (
         <>
-          <PaginationBar 
-            currentPage={currentPage} 
-            totalPages={totalPages} 
-            itemsPerPage={itemsPerPage} 
-            onPageChange={setCurrentPage} 
-            onItemsPerPageChange={(newSize) => { setItemsPerPage(newSize); setCurrentPage(1); }} 
+          <PaginationBar
+            currentPage={currentPage}
+            totalPages={totalPages}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            onItemsPerPageChange={(newSize) => {
+              setItemsPerPage(newSize);
+              setCurrentPage(1);
+            }}
           />
 
           <table className="job-table">
             <thead>
               <tr>
                 <th style={{ width: '40px', textAlign: 'center' }}>
-                  <input 
-                    type="checkbox" 
-                    onChange={handleSelectAllToggle} 
-                    checked={currentTableItems.length > 0 && currentTableItems.every(j => selectedJobIds.includes(j.id))} 
+                  <input
+                    type="checkbox"
+                    onChange={handleSelectAllToggle}
+                    checked={
+                      currentTableItems.length > 0 &&
+                      currentTableItems.every((j) => selectedJobIds.includes(j.id))
+                    }
                   />
                 </th>
                 <th style={{ width: '50px', textAlign: 'center' }}>#</th>
+                <th>Unemployment</th>
                 <th>Bucket</th>
                 <th>Company</th>
                 <th>Position</th>
@@ -444,25 +729,64 @@ export default function App() {
               {currentTableItems.map((job, index) => (
                 <tr key={job.id || index}>
                   <td style={{ textAlign: 'center' }}>
-                    <input 
-                      type="checkbox" 
-                      checked={selectedJobIds.includes(job.id)} 
-                      onChange={() => handleSelectJobToggle(job.id)} 
+                    <input
+                      type="checkbox"
+                      checked={selectedJobIds.includes(job.id)}
+                      onChange={() => handleSelectJobToggle(job.id)}
                     />
                   </td>
-                  <td style={{ textAlign: 'center', color: '#64748b', fontWeight: 500 }}>{startIndex + index + 1}</td>
+                  <td style={{ textAlign: 'center', color: '#64748b', fontWeight: 500 }}>
+                    {startIndex + index + 1}
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Unemployment for ${job.company}`}
+                      checked={Boolean(job.unemployment)}
+                      onChange={(e) => handleToggleUnemployment(job, e.target.checked)}
+                    />
+                  </td>
                   <td>{formatBucketName(job.table_name || selectedBucket)}</td>
                   <td>{job.company}</td>
                   <td>{job.position}</td>
                   <td>{job.date_applied}</td>
                   <td>{job.wfh}</td>
-                  <td>{job.job_link ? <a href={job.job_link} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', textDecoration: 'underline' }}>View Link</a> : <span style={{ color: '#94a3b8' }}>N/A</span>}</td>
+                  <td>
+                    {job.job_link ? (
+                      <a
+                        href={job.job_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: '#2563eb', textDecoration: 'underline' }}
+                      >
+                        View Link
+                      </a>
+                    ) : (
+                      <span style={{ color: '#94a3b8' }}>N/A</span>
+                    )}
+                  </td>
                   <td>{job.notes}</td>
                   <td>{job.no_of_interviews}</td>
                   <td>
-                    <select defaultValue="" onChange={e => { if (e.target.value) { handleMoveJob(job, e.target.value); e.target.value = ''; } }}>
-                      <option value="" disabled>Move to...</option>
-                      {Object.entries(JobBuckets).filter(([_, k]) => k !== 'all').map(([l, k]) => <option key={k} value={k}>{l.replace(/([A-Z])/g, ' $1').trim()}</option>)}
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          handleMoveJob(job, e.target.value);
+                          e.target.value = '';
+                        }
+                      }}
+                    >
+                      <option value="" disabled>
+                        Move to...
+                      </option>
+                      {Object.entries(JobBuckets)
+                        .filter(([_, k]) => k !== 'all')
+                        .map(([l, k]) => (
+                          <option key={k} value={k}>
+                            {l.replace(/([A-Z])/g, ' $1').trim()}
+                          </option>
+                        ))}
                     </select>
                   </td>
                   <td>
@@ -476,18 +800,43 @@ export default function App() {
                           setJobForm({
                             company: job.company || '',
                             position: job.position || '',
-                            date_applied: job.date_applied?.trim() ? job.date_applied : getTodayDateString(),
+                            date_applied: job.date_applied?.trim()
+                              ? job.date_applied
+                              : getTodayDateString(),
                             wfh: job.wfh || '',
                             notes: job.notes || '',
                             job_link: job.job_link || '',
+                            unemployment: Boolean(job.unemployment),
                           });
                           setShowJobModal(true);
                         }}
-                        style={{ background: '#f59e0b', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}
+                        style={{
+                          background: '#f59e0b',
+                          color: '#fff',
+                          border: 'none',
+                          padding: '4px 8px',
+                          borderRadius: '4px',
+                          cursor: 'pointer',
+                          fontSize: '12px',
+                        }}
                       >
                         Edit
                       </button>
-                      <button type="button" onClick={() => setJobToDelete(job)} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Delete</button>
+                      <button
+                        type="button"
+                        onClick={() => setJobToDelete(job)}
+                        style={{
+                          background: '#ef4444',
+                          color: '#fff',
+                          border: 'none',
+                          padding: '4px 8px',
+                          borderRadius: '4px',
+                          cursor: 'pointer',
+                          fontSize: '12px',
+                        }}
+                      >
+                        Delete
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -496,12 +845,15 @@ export default function App() {
           </table>
 
           <div style={{ paddingBottom: '40px' }}>
-            <PaginationBar 
-              currentPage={currentPage} 
-              totalPages={totalPages} 
-              itemsPerPage={itemsPerPage} 
-              onPageChange={setCurrentPage} 
-              onItemsPerPageChange={(newSize) => { setItemsPerPage(newSize); setCurrentPage(1); }} 
+            <PaginationBar
+              currentPage={currentPage}
+              totalPages={totalPages}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={(newSize) => {
+                setItemsPerPage(newSize);
+                setCurrentPage(1);
+              }}
             />
           </div>
         </>
