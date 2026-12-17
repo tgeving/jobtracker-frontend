@@ -8,6 +8,21 @@ import { PaginationBar } from './components/PaginationBar';
 
 const API_BASE = 'http://localhost:8000';
 
+const BUCKET_KEY_TO_LABEL: Record<string, string> = Object.entries(JobBuckets).reduce(
+  (acc, [label, tableKey]) => {
+    acc[tableKey] = label.replace(/([A-Z])/g, ' $1').trim();
+    return acc;
+  },
+  {} as Record<string, string>
+);
+
+function formatBucketName(bucketKey?: string | null): string {
+  if (!bucketKey || bucketKey === 'all') {
+    return BUCKET_KEY_TO_LABEL[JobBuckets.NewJobs] || 'New Jobs';
+  }
+  return BUCKET_KEY_TO_LABEL[bucketKey] || bucketKey.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export default function App() {
   const [jobData, setJobData] = useState<{ total: number; items: any[] }>({ total: 0, items: [] });
   const [allJobsCache, setAllJobsCache] = useState<any[]>([]);
@@ -62,12 +77,25 @@ export default function App() {
 
     fetch(endpoint)
       .then(res => res.json())
-      .then(data => { setJobData(data); setLoading(false); })
-      .catch(err => { console.error(err); setLoading(false); });
+      .then(data => {
+        const items = Array.isArray(data?.items) ? data.items : [];
+        const total = typeof data?.total === 'number' ? data.total : items.length;
+        setJobData({ total, items });
+        setLoading(false);
+      })
+      .catch(err => {
+        console.error(err);
+        setJobData({ total: 0, items: [] });
+        setLoading(false);
+      });
 
     fetch(`${API_BASE}/api/jobs/all`)
       .then(res => res.json())
-      .then(data => setAllJobsCache(data.items))
+      .then(data => {
+        if (Array.isArray(data?.items)) {
+          setAllJobsCache(data.items);
+        }
+      })
       .catch(err => console.error(err));
   };
 
@@ -271,6 +299,7 @@ export default function App() {
                   />
                 </th>
                 <th style={{ width: '50px', textAlign: 'center' }}>#</th>
+                <th>Bucket</th>
                 <th>Company</th>
                 <th>Position</th>
                 <th>Date Applied</th>
@@ -293,6 +322,7 @@ export default function App() {
                     />
                   </td>
                   <td style={{ textAlign: 'center', color: '#64748b', fontWeight: 500 }}>{startIndex + index + 1}</td>
+                  <td>{formatBucketName(job.table_name || selectedBucket)}</td>
                   <td>{job.company}</td>
                   <td>{job.position}</td>
                   <td>{job.date_applied}</td>
