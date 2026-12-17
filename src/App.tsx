@@ -23,6 +23,14 @@ function formatBucketName(bucketKey?: string | null): string {
   return BUCKET_KEY_TO_LABEL[bucketKey] || bucketKey.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function getTodayDateString(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export default function App() {
   const [jobData, setJobData] = useState<{ total: number; items: any[] }>({ total: 0, items: [] });
   const [allJobsCache, setAllJobsCache] = useState<any[]>([]);
@@ -224,7 +232,22 @@ export default function App() {
       <JobMetricsChart data={metricsData} />
 
       <div className="toolbar" style={{ marginBottom: '20px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" onClick={() => { setIsEditing(false); setJobForm({ company: '', position: '', date_applied: '', wfh: '', notes: '', job_link: '' }); setShowJobModal(true); }} style={{ background: '#10b981', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '6px', cursor: 'pointer', fontWeight: 500 }}>
+        <button
+          type="button"
+          onClick={() => {
+            setIsEditing(false);
+            setJobForm({
+              company: '',
+              position: '',
+              date_applied: getTodayDateString(),
+              wfh: '',
+              notes: '',
+              job_link: '',
+            });
+            setShowJobModal(true);
+          }}
+          style={{ background: '#10b981', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '6px', cursor: 'pointer', fontWeight: 500 }}
+        >
           Add New Job
         </button>
 
@@ -338,7 +361,26 @@ export default function App() {
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: '6px' }}>
-                      <button type="button" onClick={() => { setIsEditing(true); setEditingJobId(job.id); setEditingJobTable(job.table_name || selectedBucket); setJobForm({ company: job.company || '', position: job.position || '', date_applied: job.date_applied || '', wfh: job.wfh || '', notes: job.notes || '', job_link: job.job_link || '' }); setShowJobModal(true); }} style={{ background: '#f59e0b', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Edit</button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditing(true);
+                          setEditingJobId(job.id);
+                          setEditingJobTable(job.table_name || selectedBucket);
+                          setJobForm({
+                            company: job.company || '',
+                            position: job.position || '',
+                            date_applied: job.date_applied?.trim() ? job.date_applied : getTodayDateString(),
+                            wfh: job.wfh || '',
+                            notes: job.notes || '',
+                            job_link: job.job_link || '',
+                          });
+                          setShowJobModal(true);
+                        }}
+                        style={{ background: '#f59e0b', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}
+                      >
+                        Edit
+                      </button>
                       <button type="button" onClick={() => setJobToDelete(job)} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Delete</button>
                     </div>
                   </td>
