@@ -48,8 +48,10 @@ export default function App() {
   const [showScraperModal, setShowScraperModal] = useState(false);
   const [jobToDelete, setJobToDelete] = useState<any>(null);
 
-  // Bulk selection and delete states
+  // Bulk selection, move, and delete states
   const [selectedJobIds, setSelectedJobIds] = useState<number[]>([]);
+  const [targetBulkBucket, setTargetBulkBucket] = useState<string>('');
+  const [bulkMoving, setBulkMoving] = useState(false);
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
 
   const [isEditing, setIsEditing] = useState(false);
@@ -80,7 +82,8 @@ export default function App() {
   const fetchJobs = (bucketKey: string) => {
     setLoading(true);
     setCurrentPage(1);
-    setSelectedJobIds([]); 
+    setSelectedJobIds([]);
+    setTargetBulkBucket('');
     const endpoint = bucketKey === 'all' ? `${API_BASE}/api/jobs/all` : `${API_BASE}/api/jobs/${bucketKey}`;
 
     fetch(endpoint)
@@ -120,6 +123,70 @@ export default function App() {
       if (!res.ok) throw new Error('Failed to move job');
       fetchJobs(selectedBucket);
     } catch (err) { console.error(err); }
+  };
+
+  const handleBulkMove = async (targetTable: string) => {
+    if (!targetTable || selectedJobIds.length === 0) return;
+    setBulkMoving(true);
+
+    const lookup = new Map<string, any>();
+    [...allJobsCache, ...jobData.items].forEach((job) => {
+      if (job?.id !== undefined && job?.id !== null) {
+        lookup.set(String(job.id), job);
+      }
+    });
+
+    const fallbackSource = (selectedBucket as string) === 'all' ? JobBuckets.NewJobs : selectedBucket;
+    const payloads = selectedJobIds.map((id) => {
+      const job = lookup.get(String(id));
+      return {
+        source_table: job?.table_name || fallbackSource,
+        target_table: targetTable,
+        company: job?.company || '',
+        position: job?.position || '',
+        row_id: String(id),
+      };
+    });
+
+    try {
+      const bulkRes = await fetch(`${API_BASE}/api/jobs/bulk-move`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target_table: targetTable,
+          items: payloads.map((p) => ({
+            id: Number(p.row_id) || p.row_id,
+            source_table: p.source_table,
+            company: p.company,
+            position: p.position,
+          })),
+        }),
+      });
+
+      if (!bulkRes.ok) {
+        // Fallback to single-move endpoint if /api/jobs/bulk-move isn't added yet
+        const results = await Promise.all(
+          payloads.map((body) =>
+            fetch(`${API_BASE}/api/jobs/move`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            })
+          )
+        );
+        if (results.some((r) => !r.ok)) {
+          throw new Error('One or more job moves failed');
+        }
+      }
+
+      setSelectedJobIds([]);
+      setTargetBulkBucket('');
+      fetchJobs(selectedBucket);
+    } catch (err) {
+      console.error('Bulk move error:', err);
+    } finally {
+      setBulkMoving(false);
+    }
   };
 
   const confirmDeleteJob = async () => {
@@ -252,9 +319,48 @@ export default function App() {
         </button>
 
         {selectedJobIds.length > 0 && (
-          <button type="button" onClick={() => setShowBulkDeleteModal(true)} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '6px', cursor: 'pointer', fontWeight: 500 }}>
-            Delete Selected ({selectedJobIds.length})
-          </button>
+          <>
+            <select
+              aria-label="Bulk move selected jobs to bucket"
+              disabled={bulkMoving}
+              value={targetBulkBucket}
+              onChange={(e) => {
+                const chosen = e.target.value;
+                setTargetBulkBucket(chosen);
+                if (chosen) {
+                  handleBulkMove(chosen);
+                }
+              }}
+              style={{
+                padding: '10px 12px',
+                borderRadius: '6px',
+                border: '1px solid #2563eb',
+                background: '#eff6ff',
+                color: '#1e3a8a',
+                fontWeight: 500,
+                cursor: 'pointer',
+              }}
+            >
+              <option value="">
+                {bulkMoving ? 'Moving selected...' : `Move Selected (${selectedJobIds.length}) to...`}
+              </option>
+              {Object.entries(JobBuckets)
+                .filter(([_, k]) => k !== 'all')
+                .map(([l, k]) => (
+                  <option key={k} value={k}>
+                    {l.replace(/([A-Z])/g, ' $1').trim()}
+                  </option>
+                ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setShowBulkDeleteModal(true)}
+              style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '6px', cursor: 'pointer', fontWeight: 500 }}
+            >
+              Delete Selected ({selectedJobIds.length})
+            </button>
+          </>
         )}
 
         <div style={{ display: 'flex', gap: '6px' }}>
